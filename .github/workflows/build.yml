@@ -31,16 +31,19 @@ jobs:
           Write-Host '语法检查全部通过'
 
       - name: 编译 winiso.exe
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: ./build-exe.ps1
 
       - name: 自检（版本 / 帮助）
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: cmd
         run: |
           winiso.cmd check || echo "check 需要管理员，CI 上忽略"
           winiso.cmd help
 
       - name: 打包
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
         run: |
           $items = Get-ChildItem -Force | Where-Object { $_.Name -notin @('.git','winiso.zip') }

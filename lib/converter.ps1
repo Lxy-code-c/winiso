@@ -6,6 +6,19 @@
 $script:SevenZrUrl  = 'https://uupdump.net/misc/7zr.exe'
 $script:Converter7z = 'https://uupdump.net/misc/uup-converter-wimlib-v128m.7z'
 
+# 官方资产的 SHA-256（2026-11 实测）：这两个包会被直接以管理员权限执行，
+# 只校验"文件大于 1.5 MB"挡不住中间人替换。哈希对不上就别用。
+$script:SevenZrSha256    = '72c98287b2e8f85ea7bb87834b6ce1ce7ce7f41a8c97a81b307d4d4bf900922b'
+$script:ConverterSha256  = '1597f39d614529843dcadf630ed6dd4543c955ea703b6b0d1fdbe65aa078a5f1'
+
+function Assert-FileSha256 {
+    param([string]$Path, [string]$Expected, [string]$Label)
+    $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $Expected.ToLowerInvariant()) {
+        throw ($Label + ' 校验失败：期望 ' + $Expected + '，实际 ' + $actual + '（可能被替换或下载不完整，已终止）')
+    }
+}
+
 # 从下载包里的 files\converter_windows 解析转换器地址（未来版本变了也能跟上）
 function Get-ConverterIndex {
     param([string]$WorkDir)
@@ -30,6 +43,7 @@ function Initialize-Converter {
     if (-not (Test-Path $sevenZr)) {
         Write-Info '下载 7zr.exe ...'
         Save-UrlToFile -Url $script:SevenZrUrl -Path $sevenZr
+        Assert-FileSha256 -Path $sevenZr -Expected $script:SevenZrSha256 -Label '7zr.exe'
     }
 
     $conv7z = Join-Path $filesDir 'uup-converter-wimlib.7z'
@@ -50,6 +64,11 @@ function Initialize-Converter {
             Start-Sleep -Seconds (2 * $try)
         }
         if (-not (Test-Path -LiteralPath $conv7z)) { throw '官方转换器下载失败（网络问题），可重跑或换时段' }
+        if ($url -eq $script:Converter7z) {
+            Assert-FileSha256 -Path $conv7z -Expected $script:ConverterSha256 -Label 'uup-converter-wimlib.7z'
+        } else {
+            Write-Warn2 ('转换器地址与本版内置哈希不匹配（' + $url + '），跳过哈希校验，仅按大小放行')
+        }
     }
 
     # 解出 convert-UUP.cmd / bin\cdimage.exe / bin\wimlib-imagex.exe 等
