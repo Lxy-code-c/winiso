@@ -289,6 +289,24 @@ function Invoke-CurlText {
     throw ("请求失败（$lastErr）: $Url")
 }
 
+# 远端清单（aria2 文本）里的 out= 是文件名，会被直接拿来 Join-Path / Remove-Item /
+# Get-FileHash。uupdump 的清单由远端生成，一旦上游被替换或中间人篡改，out=..\..\Windows\System32\x.dll
+# 就能让本程序以管理员身份往任意目录写文件、删文件。这里统一要求"纯文件名"。
+function Assert-SafeFileName {
+    param([string]$Name)
+    if (-not $Name) { return $null }
+    $n = ([string]$Name).Trim()
+    if ($n.Length -eq 0 -or $n.Length -gt 200) { return $null }
+    # 路径分隔符 / 盘符 / Windows 文件名非法字符
+    if ($n -match '[\\/:*?"<>|]') { return $null }
+    if ($n -match '[\x00-\x1F]') { return $null }
+    if ($n -eq '.' -or $n -eq '..') { return $null }
+    if ($n.EndsWith('.')) { return $null }
+    # 设备名（CON/NUL/COM1…）会把写入导向特殊设备
+    if ($n -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.[^.]*)?$') { return $null }
+    return $n
+}
+
 function Get-JsonFromUrl {
     param([string]$Url, [int]$Retry = 3)
     $lastErr = $null

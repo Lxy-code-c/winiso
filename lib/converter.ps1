@@ -19,6 +19,18 @@ function Assert-FileSha256 {
     }
 }
 
+# 转换器地址只允许 uupdump.net（https）。这个地址从下载包里读，包本身没有哈希钉死，
+# 若上游被替换/中间人篡改，包里可以写任意主机地址；随后该 7z 会被解压并执行其中的
+# convert-UUP.cmd，而本程序是管理员权限 —— 等于让任意主机提供的脚本在本地提权执行。
+function Test-ConverterUrl {
+    param([string]$Url)
+    try { $u = [Uri]$Url } catch { return $false }
+    if ($u.Scheme -ne 'https') { return $false }
+    $h = $u.Host.ToLowerInvariant()
+    if ($h -eq 'uupdump.net' -or $h.EndsWith('.uupdump.net')) { return $u.AbsoluteUri }
+    return $false
+}
+
 # 从下载包里的 files\converter_windows 解析转换器地址（未来版本变了也能跟上）
 function Get-ConverterIndex {
     param([string]$WorkDir)
@@ -27,7 +39,11 @@ function Get-ConverterIndex {
     if (Test-Path $idx) {
         foreach ($line in Get-Content $idx) {
             $t = $line.Trim()
-            if ($t -match '^https?://.*uup-converter') { $url = $t; break }
+            if ($t -match '^(?i)https://.*uup-converter') {
+                $ok = Test-ConverterUrl $t
+                if ($ok) { $url = $ok; break }
+                Write-Warn2 ('转换器索引指向非 uupdump.net 地址，已忽略: ' + $t)
+            }
         }
     }
     return $url
@@ -55,6 +71,9 @@ function Initialize-Converter {
     }
     if ($needConv) {
         $url = Get-ConverterIndex -WorkDir $WorkDir
+        if (-not (Test-ConverterUrl $url)) {
+            throw ('转换器地址不在允许列表（仅 https://uupdump.net），已终止: ' + $url)
+        }
         Write-Info ('下载官方转换器 ... ' + $url)
         for ($try = 1; $try -le 4; $try++) {
             if (Test-Path -LiteralPath $conv7z) { Remove-Item -LiteralPath $conv7z -Force -ErrorAction SilentlyContinue }
@@ -67,7 +86,7 @@ function Initialize-Converter {
         if ($url -eq $script:Converter7z) {
             Assert-FileSha256 -Path $conv7z -Expected $script:ConverterSha256 -Label 'uup-converter-wimlib.7z'
         } else {
-            Write-Warn2 ('转换器地址与本版内置哈希不匹配（' + $url + '），跳过哈希校验，仅按大小放行')
+            Write-Warn2 ('转换器地址与本版内置哈希不匹配（' + $url + '），仅按大小放行（域名已限制为 uupdump.net）')
         }
     }
 

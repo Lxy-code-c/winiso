@@ -170,6 +170,12 @@ function ConvertFrom-AriaScript([string]$Text) {
                 elseif ($l2 -match '^http') { break }
             }
             if (-not $out) { $out = [System.IO.Path]::GetFileName(($url -split '\?')[0]) }
+            # out= 来自远端清单，只允许纯文件名（挡住 ..\ 穿越到工作目录外写入/删除）
+            $safe = Assert-SafeFileName -Name $out
+            if (-not $safe) {
+                throw ('下载清单里的文件名不合法（疑似清单被篡改），已终止: ' + $out)
+            }
+            $out = $safe
             $items += [pscustomobject]@{ Url = $url; Out = $out; Sha1 = $sha1 }
         }
     }
