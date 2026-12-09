@@ -44,10 +44,11 @@ jobs:
         # 只做离线的帮助输出检查：`check` 会探网络（uupdump API）与 ADK 路径，
         # 在跑不出结果的 runner 上会长时间挂住，不适合作为 CI 门禁。
         run: |
+          # 同进程调用 ps1 不会设置 $LASTEXITCODE（保持 $null），不能拿它判成败。
           $out = & .\winiso.ps1 help 2>&1 | Out-String
           Write-Host $out
-          if ($LASTEXITCODE -ne 0) { throw "help 退出码 $LASTEXITCODE" }
-          if ($out -notmatch 'winiso') { throw '帮助输出异常' }
+          if ($out -notmatch 'winiso') { throw '帮助输出异常：没有版本信息' }
+          if ($out -match 'Exception|无法识别|不是内部或外部命令') { throw '帮助输出里出现错误' }
 
       - name: 打包
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
