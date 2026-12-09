@@ -403,6 +403,10 @@ function Invoke-Generate {
 
     Ensure-Admin
 
+    # params.json 在提升前后对同用户可写，管理员进程不能直接信它给的两个目录
+    $WorkDir = Assert-SafeWorkPath -Path $WorkDir -What '工作目录'
+    $OutDir = Assert-SafeWorkPath -Path $OutDir -What '输出目录'
+
     $t0 = Get-Date
     $safeName = ($Title -replace '[\\/:*?"<>|]', '_') + '_' + $Arch + '_' + $Lang + '_' + $Edition
     $uidShort = $(if ($Uuid -and $Uuid.Length -ge 8) { $Uuid.Substring(0, 8) } else { 'build' })

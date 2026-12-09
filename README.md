@@ -435,3 +435,15 @@ UAC 被拒、或参数文件没读到时，界面就一直"正在生成…"。�
 用 `C:\Users\李旭熠\...` 真实复现了 ①，用假缓存文件验证了 ④ 的判定分支。
 
 累计修复：**38 处**（前五轮 33 + 第六轮 2 + 本轮 5，其中第六轮第 3 项为附带保护）。
+
+## 安全加固：图形界面提升后的目录校验（2026-12-09，v1.2）
+
+图形界面的流程是"写参数文件 → 提权 → 管理员进程读参数文件执行"。参数文件放在 `%TEMP%\winiso_gui_*\params.json`，从写入到被管理员进程读走之间，同用户的任何进程都能改它（TOCTOU）；而管理员进程会按 `WorkDir` / `OutDir` 建目录、写 GB 级文件、递归删 staging。
+
+现在两个目录都要过 `Assert-SafeWorkPath`：必须是盘符开头的绝对路径（UNC 网络路径不支持）、不含 `..` 段、不是盘符根目录、不落在 `C:\Windows`、`C:\Program Files`、`C:\Program Files (x86)`、`C:\ProgramData` 及其子目录里。校验在**界面侧（提升前）**和**管理员进程侧**各跑一次：界面侧早点报错，管理员侧挡住被篡改的 params.json。
+
+```
+允许：D:\winiso、D:\文件\winiso、C:\Users\me\Desktop
+拒绝：C:\、C:\Windows、C:\Windows\System32、C:\Program Files\x、..\x、D:\a\..\b
+```
+

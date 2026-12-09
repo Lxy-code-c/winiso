@@ -324,6 +324,27 @@ function Get-JsonFromUrl {
     throw "接口请求失败: $Url ($lastErr)"
 }
 
+# run 模式的参数来自 %TEMP% 下的 params.json：图形界面写它、提升到管理员后再读它。
+# 中间这段时间里，同用户的任何进程都能改这个文件（TOCTOU），而本进程是管理员、
+# 后面还会按 WorkDir/OutDir 建目录、写 GB 级文件、递归删 staging。所以路径必须过一遍：
+# 绝对路径、不含 .. 段、不是盘符根、不落在系统目录里。
+function Assert-SafeWorkPath {
+    param([string]$Path, [string]$What = '目录')
+    if (-not $Path) { throw ($What + ' 为空') }
+    $p = [string]$Path
+    if ($p -notmatch '^[A-Za-z]:\\') { throw ($What + ' 必须是绝对路径（如 D:\winiso）: ' + $p) }
+    if ($p -match '(^|\\)\.\.(\\|$)') { throw ($What + ' 含 .. 段，已拒绝: ' + $p) }
+    $full = $p.TrimEnd('\')
+    if ($full -match '^[A-Za-z]:$') { throw ($What + ' 不能是盘符根目录: ' + $p) }
+    $systemDirs = @('C:\Windows', 'C:\Program Files', 'C:\Program Files (x86)', 'C:\ProgramData')
+    foreach ($b in $systemDirs) {
+        if ($full -eq $b -or $full.StartsWith($b + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            throw ($What + ' 指向系统目录（' + $b + '），已拒绝: ' + $p)
+        }
+    }
+    return $full
+}
+
 function Save-UrlToFile {
     param(
         [string]$Url,

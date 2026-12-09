@@ -688,6 +688,13 @@ $script:BtnStart.Add_Click({
     $work = $script:TxtWork.Text.Trim()
     $outDir = $script:TxtOut.Text.Trim()
     if (-not $work -or -not $outDir) { Append-Text '[!] 工作目录 / 输出目录不能为空'; return }
+    # 同样的规则在提升前先跑一遍：一是早点报错，二是不让"系统目录 + 管理员"这种组合走到提升
+    try {
+        $work = Assert-SafeWorkPath -Path $work -What '工作目录'
+        $outDir = Assert-SafeWorkPath -Path $outDir -What '输出目录'
+    } catch {
+        Append-Text ('[!] ' + $_.Exception.Message); return
+    }
 
     try {
         foreach ($p in @($work, $outDir)) { if (-not (Test-Path -LiteralPath $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null } }
