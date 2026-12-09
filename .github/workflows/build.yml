@@ -38,17 +38,16 @@ jobs:
         shell: pwsh
         run: ./build-exe.ps1
 
-      - name: 自检（版本 / 帮助）
+      - name: 自检（帮助输出）
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
-        # 不要走 winiso.cmd：它退出码非 0 时会 pause，runner 无 stdin，一直挂到超时。
-        # 这里直接调 ps1，并对 check 的失败放行（runner 不是管理员，本来就会失败）。
+        # 只做离线的帮助输出检查：`check` 会探网络（uupdump API）与 ADK 路径，
+        # 在跑不出结果的 runner 上会长时间挂住，不适合作为 CI 门禁。
         run: |
-          $ErrorActionPreference = 'Continue'
-          & .\winiso.ps1 check
-          Write-Host "check exit=$LASTEXITCODE（CI 非管理员，忽略）"
-          & .\winiso.ps1 help
+          $out = & .\winiso.ps1 help 2>&1 | Out-String
+          Write-Host $out
           if ($LASTEXITCODE -ne 0) { throw "help 退出码 $LASTEXITCODE" }
+          if ($out -notmatch 'winiso') { throw '帮助输出异常' }
 
       - name: 打包
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
