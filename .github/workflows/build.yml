@@ -10,6 +10,9 @@ on:
 jobs:
   check-and-build:
     runs-on: windows-latest
+    # 交互式步骤（pause / UAC 提示）在无 stdin 的 runner 上会一直挂到 6 小时超时，
+    # 必须给 job 一个硬上限。
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -37,10 +40,15 @@ jobs:
 
       - name: 自检（版本 / 帮助）
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        shell: cmd
+        shell: pwsh
+        # 不要走 winiso.cmd：它退出码非 0 时会 pause，runner 无 stdin，一直挂到超时。
+        # 这里直接调 ps1，并对 check 的失败放行（runner 不是管理员，本来就会失败）。
         run: |
-          winiso.cmd check || echo "check 需要管理员，CI 上忽略"
-          winiso.cmd help
+          $ErrorActionPreference = 'Continue'
+          & .\winiso.ps1 check
+          Write-Host "check exit=$LASTEXITCODE（CI 非管理员，忽略）"
+          & .\winiso.ps1 help
+          if ($LASTEXITCODE -ne 0) { throw "help 退出码 $LASTEXITCODE" }
 
       - name: 打包
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
