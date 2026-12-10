@@ -56,37 +56,66 @@ function Initialize-Converter {
     if (-not (Test-Path $filesDir)) { New-Item -ItemType Directory -Path $filesDir -Force | Out-Null }
 
     $sevenZr = Join-Path $filesDir '7zr.exe'
-    if (-not (Test-Path $sevenZr)) {
+    # 已存在也要校验：这个 exe 最终会以管理员权限执行，缓存里的旧文件同样可能被替换
+    $trust7zr = $false
+    if (Test-Path -LiteralPath $sevenZr) {
+        try {
+            Assert-FileSha256 -Path $sevenZr -Expected $script:SevenZrSha256 -Label '7zr.exe'
+            $trust7zr = $true
+        } catch {
+            Write-Warn2 ('本地 7zr.exe 哈希不符，重新下载: ' + $_.Exception.Message)
+        }
+    }
+    if (-not $trust7zr) {
+        if (Test-Path -LiteralPath $sevenZr) { Remove-Item -LiteralPath $sevenZr -Force -ErrorAction SilentlyContinue }
         Write-Info '下载 7zr.exe ...'
         Save-UrlToFile -Url $script:SevenZrUrl -Path $sevenZr
         Assert-FileSha256 -Path $sevenZr -Expected $script:SevenZrSha256 -Label '7zr.exe'
     }
 
     $conv7z = Join-Path $filesDir 'uup-converter-wimlib.7z'
-    # 包体约 1.6 MB：小于 1.5 MB 说明是半截文件（网络中断会把 7z 写坏，
-    # 7zr 解压时报"无法打开压缩包"，用户看到的就是莫名其妙的失败）
+    # 缓存命中也要过哈希：对不上说明文件被换过或下载不完整，一律重下，不再按"大于 1.5 MB 就算好"放行
     $needConv = $true
     if (Test-Path -LiteralPath $conv7z) {
-        if ((Get-Item -LiteralPath $conv7z).Length -ge 1500000) { $needConv = $false }
+        try {
+            Assert-FileSha256 -Path $conv7z -Expected $script:ConverterSha256 -Label 'uup-converter-wimlib.7z'
+            $needConv = $false
+        } catch {
+            Write-Warn2 ('本地已有转换器哈希不符，重新下载: ' + $_.Exception.Message)
+        }
     }
     if ($needConv) {
         $url = Get-ConverterIndex -WorkDir $WorkDir
         if (-not (Test-ConverterUrl $url)) {
             throw ('转换器地址不在允许列表（仅 https://uupdump.net），已终止: ' + $url)
         }
+        # 地址是下载包里的索引给的，本版没有它的哈希就无法校验，一律拒绝（fail closed）。
+        # 要跟随新版本，就把新地址与新 SHA-256 一起写进本文件再发布。
+        if ($url -ne $script:Converter7z) {
+            if (Test-Path -LiteralPath $conv7z) { Remove-Item -LiteralPath $conv7z -Force -ErrorAction SilentlyContinue }
+            throw ('转换器地址与内置白名单不一致，已终止: ' + $url + '（本版只信任内置地址与其 SHA-256；升级转换器请更新 lib/converter.ps1 的地址与哈希）')
+        }
         Write-Info ('下载官方转换器 ... ' + $url)
+        $okConv = $false
         for ($try = 1; $try -le 4; $try++) {
             if (Test-Path -LiteralPath $conv7z) { Remove-Item -LiteralPath $conv7z -Force -ErrorAction SilentlyContinue }
             try { Save-UrlToFile -Url $url -Path $conv7z } catch { Write-Warn2 ('转换器下载出错: ' + $_.Exception.Message) }
-            if ((Test-Path -LiteralPath $conv7z) -and ((Get-Item -LiteralPath $conv7z).Length -ge 1500000)) { break }
-            Write-Warn2 ('转换器不完整（第 ' + $try + ' 次），重试 ...')
+            if (Test-Path -LiteralPath $conv7z) {
+                try {
+                    Assert-FileSha256 -Path $conv7z -Expected $script:ConverterSha256 -Label 'uup-converter-wimlib.7z'
+                    $okConv = $true
+                    break
+                } catch {
+                    Write-Warn2 ('转换器校验失败（第 ' + $try + ' 次）: ' + $_.Exception.Message)
+                }
+            } else {
+                Write-Warn2 ('转换器下载未产出文件（第 ' + $try + ' 次）')
+            }
             Start-Sleep -Seconds (2 * $try)
         }
-        if (-not (Test-Path -LiteralPath $conv7z)) { throw '官方转换器下载失败（网络问题），可重跑或换时段' }
-        if ($url -eq $script:Converter7z) {
-            Assert-FileSha256 -Path $conv7z -Expected $script:ConverterSha256 -Label 'uup-converter-wimlib.7z'
-        } else {
-            Write-Warn2 ('转换器地址与本版内置哈希不匹配（' + $url + '），仅按大小放行（域名已限制为 uupdump.net）')
+        if (-not $okConv) {
+            if (Test-Path -LiteralPath $conv7z) { Remove-Item -LiteralPath $conv7z -Force -ErrorAction SilentlyContinue }
+            throw '官方转换器下载/校验失败（网络问题或上游已更新），已终止；可稍后重跑，或按 README 说明更新内置哈希'
         }
     }
 
