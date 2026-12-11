@@ -406,6 +406,17 @@ function Invoke-Generate {
     # params.json 在提升前后对同用户可写，管理员进程不能直接信它给的两个目录
     $WorkDir = Assert-SafeWorkPath -Path $WorkDir -What '工作目录'
     $OutDir = Assert-SafeWorkPath -Path $OutDir -What '输出目录'
+    # 同样不能直接信标识字段：它们会拼进目录名（$Uuid 前 8 位做 projDir）、文件名
+    # （Arch/Lang/Edition 拼进 $safeName 与 base_*.iso）和 uupdump 的查询串。
+    $Uuid    = Assert-SafeParam -Name 'Uuid'    -Value $Uuid    -Pattern '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' -Hint '（应为标准 GUID）'
+    $Arch    = Assert-SafeParam -Name 'Arch'    -Value $Arch    -Pattern '^(amd64|arm64|x86)$'
+    $Lang    = Assert-SafeParam -Name 'Lang'    -Value $Lang    -Pattern '^[a-zA-Z]{2,3}([-_][a-zA-Z0-9]{2,8}){0,2}$'
+    $Edition = Assert-SafeParam -Name 'Edition' -Value $Edition -Pattern '^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$'
+    $Family  = Assert-SafeParam -Name 'Family'  -Value $Family  -Pattern '^[A-Za-z0-9_-]{1,24}$'
+    # 标题只当显示名与文件名用：去控制字符、限长，空则兜底；首尾空白也去掉
+    $Title = ($Title -replace '[\r\n\t\x00-\x1f]', ' ').Trim()
+    if ($Title.Length -gt 80) { $Title = $Title.Substring(0, 80) }
+    if (-not $Title) { $Title = 'winiso' }
 
     $t0 = Get-Date
     $safeName = ($Title -replace '[\\/:*?"<>|]', '_') + '_' + $Arch + '_' + $Lang + '_' + $Edition

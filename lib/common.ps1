@@ -345,6 +345,23 @@ function Assert-SafeWorkPath {
     return $full
 }
 
+# 标识类参数（Uuid / Arch / Lang / Edition / Family / Title）会拼进目录名、文件名和 API URL。
+# params.json 在提权前后可被同用户改写，所以这些字段同样要当外部输入校验：
+# 任何一段带 .. 或分隔符，就能让管理员进程把目录建到已校验的 WorkDir 之外，
+# 或往 uupdump 请求里塞进额外参数。
+function Assert-SafeParam {
+    param(
+        [string]$Name,
+        [string]$Value,
+        [string]$Pattern,
+        [string]$Hint = ''
+    )
+    if (-not $Value) { throw ($Name + ' 为空') + $Hint }
+    if ($Value.Length -gt 64) { throw ($Name + ' 过长（' + $Value.Length + ' 字符）: ' + $Value) }
+    if ($Value -notmatch $Pattern) { throw ($Name + ' 取值非法: ' + $Value + $Hint) }
+    return $Value
+}
+
 function Save-UrlToFile {
     param(
         [string]$Url,

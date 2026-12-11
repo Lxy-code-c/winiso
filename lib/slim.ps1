@@ -1,10 +1,12 @@
-﻿# ============================================================================
+# ============================================================================
 #  winiso / lib/slim.ps1  ——  离线精简 / 定制（DISM 挂载 wim）+ 重建 ISO
 # ============================================================================
 
 # 读取精简清单：Appx 预置包前缀 + DISM 功能包
 function Get-DebloatData {
     param([string]$Family)
+    # Family 会拼进文件路径，这里再挡一次（调用方已经校验，纵深防御）
+    if ($Family -notmatch '^[A-Za-z0-9_-]{1,24}$') { throw ('家族名非法: ' + $Family) }
     $dataDir = Join-Path (Join-Path $PSScriptRoot '..') 'data'
     $file = Join-Path $dataDir ("debloat_" + $Family + ".txt")
     if (-not (Test-Path $file)) { $file = Join-Path $dataDir 'debloat_win11.txt' }
